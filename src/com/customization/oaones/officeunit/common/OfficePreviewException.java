@@ -54,9 +54,6 @@ public class OfficePreviewException extends RuntimeException {
         if ("OFFICE_PREVIEW_LEGACY_UNSUPPORTED".equals(code)) {
             return "该旧版 Office 格式暂不支持在线预览，请下载查看";
         }
-        if ("OFFICE_PREVIEW_MACRO_BLOCKED".equals(code)) {
-            return "出于安全原因，宏格式文档已被禁止预览";
-        }
         if ("OFFICE_PREVIEW_ENCRYPTED".equals(code)) {
             return "文档已加密，请下载后输入密码打开";
         }

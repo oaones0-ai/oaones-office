@@ -14,17 +14,18 @@
                 'Word 文件不是有效的 OOXML 容器');
         }
         var inspection = Zip.inspect(buffer, limits);
-        if (inspection.macro) {
-            throw new Zip.PreviewError('OFFICE_PREVIEW_MACRO_BLOCKED', '宏内容已阻止');
-        }
         if (inspection.kind !== 'docx') {
             throw new Zip.PreviewError('OFFICE_PREVIEW_ARCHIVE_INVALID',
                 '文件内容与 Word 扩展名不匹配');
         }
         var selected = Zip.unzipSelected(buffer, inspection, function (name) {
-            return /\.(xml|rels)$/i.test(name);
+            return /\.(xml|rels)$/i.test(name)
+                && !Zip.isActiveContentEntry(name);
         }, limits.maxUncompressedBytes);
         var warnings = Zip.validateXmlFiles(selected, limits);
+        if (inspection.macro) {
+            warnings.push('文档包含宏内容，已忽略宏并以只读方式预览。');
+        }
         var documentXml = Zip.xmlText(selected, 'word/document.xml', limits);
         var root = Xml.parse(documentXml);
         var breaks = Xml.descendants(root, 'br').filter(function (node) {
@@ -41,7 +42,8 @@
             ok: true,
             format: 'docx',
             viewer: 'docx',
-            supportLevel: extension === 'dotx' ? 'best_effort' : 'standard',
+            supportLevel: /^(?:dotx|docm|dotm)$/.test(extension)
+                ? 'best_effort' : 'standard',
             model: {
                 format: 'docx',
                 pageCountHint: pageHint,

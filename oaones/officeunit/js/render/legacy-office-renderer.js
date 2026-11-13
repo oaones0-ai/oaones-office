@@ -48,12 +48,15 @@
             page.setAttribute('data-oa-page', '1');
             page.setAttribute('data-oa-anchor', 'document');
             container.replaceChildren(page);
+            constrainNegativeTextIndent(page);
 
             var scale = 1;
             function setZoom(value, fitWidth) {
                 var available = Math.max(320, viewport.clientWidth - 48);
                 var width = Math.max(1, page.scrollWidth || page.offsetWidth || 816);
-                var next = fitWidth ? available / width : value;
+                var next = fitWidth
+                    ? Math.min(1.35, available / width)
+                    : value;
                 scale = Math.max(0.4, Math.min(2.5, next || 1));
                 page.style.zoom = String(scale);
                 return scale;
@@ -92,6 +95,28 @@
                     styleHost.replaceChildren();
                 }
             };
+        });
+    }
+
+    function constrainNegativeTextIndent(page) {
+        var pageRect = page.getBoundingClientRect();
+        var pageStyle = global.getComputedStyle(page);
+        var contentLeft = pageRect.left
+            + parseFloat(pageStyle.borderLeftWidth || 0)
+            + parseFloat(pageStyle.paddingLeft || 0);
+        var blocks = page.querySelectorAll(
+            'p,li,h1,h2,h3,h4,h5,h6,dd,dt,blockquote,td,th');
+        Array.prototype.forEach.call(blocks, function (block) {
+            var style = global.getComputedStyle(block);
+            var indent = parseFloat(style.textIndent);
+            if (!Number.isFinite(indent) || indent >= 0) {
+                return;
+            }
+            var rect = block.getBoundingClientRect();
+            var allowedIndent = contentLeft - rect.left;
+            if (indent < allowedIndent) {
+                block.style.textIndent = allowedIndent + 'px';
+            }
         });
     }
 
@@ -222,6 +247,11 @@
         url.searchParams.set('part', part);
         if (index !== undefined) {
             url.searchParams.set('index', String(index));
+        }
+        if (options.accessContext) {
+            options.accessContext.forEach(function (value, name) {
+                url.searchParams.append(name, value);
+            });
         }
         return url.toString();
     }

@@ -20,6 +20,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.net.URLEncoder;
 
 /**
  * Replaces the E9 default preview region for supported Office files.
@@ -29,6 +30,17 @@ public class OfficePreviewFilter implements Filter {
 
     private static final String ORIGINAL_MARKER = "officeunit.original";
     private static final String INTERCEPT_MARKER = "oaones.officeunit.browser-preview";
+    private static final String[] ACCESS_CONTEXT_PARAMETERS = {
+            "authStr", "authSignatureStr", "isrequest", "requestid", "desrequestid",
+            "secondViewId", "isfromreport", "relateid", "wflinkno",
+            "fromCommunication", "iscowork", "f_weaver_belongto_userid",
+            "f_weaver_belongto_usertype", "fromFlowDoc", "ismonitor",
+            "meetingid", "workplanid", "votingId", "blogDiscussid", "coworkid",
+            "formmode_authorize", "authorizemodeId", "authorizeformmodebillId",
+            "authorizefieldid", "authorizeformModeReplyid", "authorizefMReplyFName",
+            "checkjson", "cwid", "ecme_authorize", "authorizebillId",
+            "authorizefeaId"
+    };
 
     @Override
     public void init(FilterConfig filterConfig) {
@@ -103,8 +115,25 @@ public class OfficePreviewFilter implements Filter {
             return false;
         }
         String path = request.getRequestURI();
-        return path != null && (path.endsWith("/docs/docpreview/main.jsp")
-                || path.endsWith("/docs/view/main.jsp"));
+        if (path == null) {
+            return false;
+        }
+        if (isLegacyAttachmentPath(path)) {
+            return isReadOnlyLegacyAttachmentRequest(request);
+        }
+        return path.endsWith("/docs/docpreview/main.jsp")
+                || path.endsWith("/docs/view/main.jsp");
+    }
+
+    private boolean isLegacyAttachmentPath(String path) {
+        return path.endsWith("/spa/document/index2file.jsp")
+                || path.endsWith("/docs/e9/index2file.jsp");
+    }
+
+    private boolean isReadOnlyLegacyAttachmentRequest(HttpServletRequest request) {
+        return "GET".equalsIgnoreCase(request.getMethod())
+                && !"1".equals(request.getParameter("isEdit"))
+                && !"reply".equalsIgnoreCase(request.getParameter("model"));
     }
 
     private void render(HttpServletRequest request, HttpServletResponse response,
@@ -114,7 +143,7 @@ public class OfficePreviewFilter implements Filter {
         response.setHeader("Pragma", "no-cache");
         response.setHeader("Expires", "0");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("Referrer-Policy", "same-origin");
         response.setHeader("X-Frame-Options", "SAMEORIGIN");
         response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
         response.setHeader("Content-Security-Policy",
@@ -131,6 +160,7 @@ public class OfficePreviewFilter implements Filter {
 
         String contextPath = request.getContextPath();
         String originalUrl = originalUrl(request);
+        String accessContext = accessContext(request);
         String title = file.title.length() == 0 ? file.fileName : file.title;
         PrintWriter out = response.getWriter();
         out.print("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">"
@@ -156,6 +186,7 @@ public class OfficePreviewFilter implements Filter {
                 + "data-image-file-id=\"" + file.imageFileId + "\" "
                 + "data-file-version=\"" + file.versionId + "\" "
                 + "data-file-name=\"" + OfficeUnitUtil.escapeHtml(file.fileName) + "\" "
+                + "data-access-context=\"" + OfficeUnitUtil.escapeHtml(accessContext) + "\" "
                 + "data-loading-key=\"oa-office-document\" "
                 + "data-loading-text=\"文档加载中ing\" "
                 + "data-original-url=\"" + OfficeUnitUtil.escapeHtml(originalUrl) + "\"></main>"
@@ -180,18 +211,44 @@ public class OfficePreviewFilter implements Filter {
             out.print("<script src=\"" + contextPath
                     + "/oaones/officeunit/js/security/sanitizer.js?v=2026110301\"></script>");
             out.print("<script src=\"" + contextPath
-                    + "/oaones/officeunit/js/render/docx-renderer.js?v=2026110301\"></script>");
+                    + "/oaones/officeunit/js/render/docx-renderer.js?v=2026111202\"></script>");
             out.print("<script src=\"" + contextPath
                     + "/oaones/officeunit/js/render/spreadsheet-renderer.js?v=2026110304\"></script>");
             out.print("<script src=\"" + contextPath
                     + "/oaones/officeunit/js/render/pptx-renderer.js?v=2026110301\"></script>");
             out.print("<script src=\"" + contextPath
-                    + "/oaones/officeunit/js/render/legacy-office-renderer.js?v=2026110302\"></script>");
+                    + "/oaones/officeunit/js/render/legacy-office-renderer.js?v=2026111103\"></script>");
         }
         out.print("<script src=\"" + contextPath
-                + "/oaones/officeunit/js/office-viewer.js?v=2026110404\"></script>");
+                + "/oaones/officeunit/js/office-viewer.js?v=2026111201\"></script>");
         out.print("</body></html>");
         out.flush();
+    }
+
+    private String accessContext(HttpServletRequest request) {
+        StringBuilder context = new StringBuilder();
+        for (String name : ACCESS_CONTEXT_PARAMETERS) {
+            String[] values = request.getParameterValues(name);
+            if (values == null) {
+                continue;
+            }
+            for (String value : values) {
+                if (value == null || value.length() == 0) {
+                    continue;
+                }
+                try {
+                    if (context.length() > 0) {
+                        context.append('&');
+                    }
+                    context.append(URLEncoder.encode(name, "UTF-8"));
+                    context.append('=');
+                    context.append(URLEncoder.encode(value, "UTF-8"));
+                } catch (Exception ignore) {
+                    // UTF-8 is always available on supported OA runtimes.
+                }
+            }
+        }
+        return context.toString();
     }
 
     private String originalUrl(HttpServletRequest request) {

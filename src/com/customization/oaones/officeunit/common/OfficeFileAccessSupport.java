@@ -21,8 +21,9 @@ public final class OfficeFileAccessSupport {
 
     public static FileInfo resolveForPrepare(HttpServletRequest request, User user,
                                              OfficeUnitConfig.Config config) {
-        int docId = OfficeUnitUtil.i(first(request, "docId", "docid"), 0);
-        int imageFileId = OfficeUnitUtil.i(request.getParameter("imageFileId"), 0);
+        int docId = OfficeUnitUtil.i(first(request, "docId", "docid", "id"), 0);
+        int imageFileId = OfficeUnitUtil.i(
+                first(request, "imageFileId", "imagefileid"), 0);
         int requestedVersion = OfficeUnitUtil.i(first(request, "fileVersion", "versionId"), 0);
         return resolve(docId, imageFileId, requestedVersion, user, request, config);
     }
@@ -80,11 +81,6 @@ public final class OfficeFileAccessSupport {
         }
         if (!config.isFormatEnabled(format.extension)) {
             throw OfficePreviewException.unsupported("OFFICE_PREVIEW_FORMAT_DISABLED");
-        }
-        if (!config.allowMacroFormats
-                && ("docm".equals(format.extension) || "pptm".equals(format.extension)
-                || "xlsm".equals(format.extension))) {
-            throw OfficePreviewException.unsupported("OFFICE_PREVIEW_MACRO_BLOCKED");
         }
         info.format = format;
 
@@ -208,8 +204,12 @@ public final class OfficeFileAccessSupport {
                 throw OfficePreviewException.unsupported("OFFICE_PREVIEW_PARSE_FAILED");
             }
         } else if ("docx".equals(ext) || "dotx".equals(ext)
-                || "xlsx".equals(ext) || "pptx".equals(ext)
-                || "potx".equals(ext) || "ppsx".equals(ext) || "ods".equals(ext)) {
+                || "docm".equals(ext) || "dotm".equals(ext)
+                || "xlsx".equals(ext) || "xlsm".equals(ext)
+                || "xltm".equals(ext) || "pptx".equals(ext)
+                || "potx".equals(ext) || "ppsx".equals(ext)
+                || "pptm".equals(ext) || "potm".equals(ext)
+                || "ppsm".equals(ext) || "ods".equals(ext)) {
             if (ole) {
                 throw OfficePreviewException.unsupported("OFFICE_PREVIEW_ENCRYPTED");
             }
@@ -329,12 +329,17 @@ public final class OfficeFileAccessSupport {
         return Math.max(0L, Math.round(number));
     }
 
-    private static String first(HttpServletRequest request, String first, String second) {
-        String value = request == null ? null : request.getParameter(first);
-        if (value == null || value.length() == 0) {
-            value = request == null ? null : request.getParameter(second);
+    private static String first(HttpServletRequest request, String... names) {
+        if (request == null || names == null) {
+            return null;
         }
-        return value;
+        for (String name : names) {
+            String value = request.getParameter(name);
+            if (value != null && value.length() > 0) {
+                return value;
+            }
+        }
+        return null;
     }
 
     public static final class FileInfo {

@@ -6,9 +6,6 @@
 
     function parse(buffer, extension, limits) {
         var inspection = Zip.inspect(buffer, limits);
-        if (inspection.macro) {
-            throw new Zip.PreviewError('OFFICE_PREVIEW_MACRO_BLOCKED', '宏内容已阻止');
-        }
         if (inspection.kind !== 'pptx') {
             throw new Zip.PreviewError('OFFICE_PREVIEW_ARCHIVE_INVALID',
                 '文件内容与 PowerPoint 扩展名不匹配');
@@ -16,9 +13,14 @@
         var files = Zip.unzipSelected(buffer, inspection, function (name) {
             return name === '[Content_Types].xml'
                 || name.indexOf('docProps/') === 0
-                || (name.indexOf('ppt/') === 0 && !/\.bin$/i.test(name));
+                || (name.indexOf('ppt/') === 0
+                    && !/\.bin$/i.test(name)
+                    && !Zip.isActiveContentEntry(name));
         }, limits.maxUncompressedBytes);
         var warnings = Zip.validateXmlFiles(files, limits);
+        if (inspection.macro) {
+            warnings.push('演示文稿包含宏内容，已忽略宏并以只读方式预览。');
+        }
         var defaultFont = themeFont(files, limits);
         var presentation = Xml.parse(Zip.xmlText(
             files, 'ppt/presentation.xml', limits));
@@ -26,7 +28,7 @@
         var sizeNode = Xml.firstDescendant(presentation, 'sldSz');
         var width = Number(Xml.attr(sizeNode, 'cx', 12192000));
         var height = Number(Xml.attr(sizeNode, 'cy', 6858000));
-        var slideIds = Xml.descendants(presentation, 'sldId');
+        var slideIds = Xml.children(Xml.child(presentation, 'sldIdLst'), 'sldId');
         if (slideIds.length > limits.maxSlideCount) {
             throw new Zip.PreviewError('OFFICE_PREVIEW_ARCHIVE_TOO_LARGE',
                 '幻灯片数量超过限制');
@@ -61,23 +63,26 @@
             var shapes = [];
             if (shapeTree) {
                 Xml.children(shapeTree).forEach(function (node) {
-                    if (node.local === 'nvGrpSpPr' || node.local === 'grpSpPr') {
+                    if (node.local === 'nvgrpsppr' || node.local === 'grpsppr') {
                         return;
                     }
-                    totalShapes += 1;
-                    if (totalShapes > limits.maxShapeCount) {
-                        throw new Zip.PreviewError('OFFICE_PREVIEW_ARCHIVE_TOO_LARGE',
-                            '图形数量超过限制');
-                    }
-                    var shape = parseShape(node, files, slideRels, width, height,
+                    var parsed = parseShape(node, files, slideRels, width, height,
                         limits, assets, assetMap, warnings, defaultFont);
-                    if (shape) {
+                    var parsedShapes = Array.isArray(parsed)
+                        ? parsed : parsed ? [parsed] : [];
+                    parsedShapes.forEach(function (shape) {
+                        totalShapes += 1;
+                        if (totalShapes > limits.maxShapeCount) {
+                            throw new Zip.PreviewError(
+                                'OFFICE_PREVIEW_ARCHIVE_TOO_LARGE',
+                                '图形数量超过限制');
+                        }
                         shape.z = shapes.length;
                         shapes.push(shape);
                         if (shape.kind === 'image') {
                             totalAssetBytes += shape.assetSize || 0;
                         }
-                    }
+                    });
                 });
             }
             if (totalAssetBytes > limits.maxAssetBytes) {
@@ -120,10 +125,11 @@
 
     function parseShape(node, files, slideRels, width, height, limits,
                         assets, assetMap, warnings, defaultFont) {
-        if (node.local === 'grpSp') {
-            return placeholder(node, '组合图形暂不支持完整还原', width, height);
+        if (node.local === 'grpsp') {
+            return parseGroup(node, files, slideRels, width, height, limits,
+                assets, assetMap, warnings, defaultFont);
         }
-        if (node.local === 'cxnSp') {
+        if (node.local === 'cxnsp') {
             return parseConnector(node);
         }
         if (node.local === 'sp') {
@@ -132,7 +138,7 @@
         if (node.local === 'pic') {
             return parseImage(node, files, slideRels, limits, assets, assetMap, warnings);
         }
-        if (node.local === 'graphicFrame') {
+        if (node.local === 'graphicframe') {
             var table = Xml.firstDescendant(node, 'tbl');
             if (table) {
                 return parseTable(node, table, width, height, defaultFont, limits);
@@ -145,6 +151,54 @@
             return placeholder(node, '嵌入对象已降级显示', width, height);
         }
         return null;
+    }
+
+    function parseGroup(node, files, slideRels, width, height, limits,
+                        assets, assetMap, warnings, defaultFont) {
+        var group = groupTransform(Xml.child(node, 'grpSpPr'));
+        var shapes = [];
+        Xml.children(node).forEach(function (child) {
+            if (child.local === 'nvgrpsppr' || child.local === 'grpsppr') {
+                return;
+            }
+            var parsed = parseShape(child, files, slideRels, width, height,
+                limits, assets, assetMap, warnings, defaultFont);
+            var parsedShapes = Array.isArray(parsed)
+                ? parsed : parsed ? [parsed] : [];
+            parsedShapes.forEach(function (shape) {
+                applyGroupTransform(shape, group);
+                shapes.push(shape);
+            });
+        });
+        return shapes.length
+            ? shapes : [placeholder(node, '组合图形没有可显示内容', width, height)];
+    }
+
+    function groupTransform(properties) {
+        var transform = properties ? Xml.child(properties, 'xfrm') : null;
+        var offset = Xml.child(transform, 'off');
+        var extent = Xml.child(transform, 'ext');
+        var childOffset = Xml.child(transform, 'chOff');
+        var childExtent = Xml.child(transform, 'chExt');
+        return {
+            x: Number(Xml.attr(offset, 'x', 0)),
+            y: Number(Xml.attr(offset, 'y', 0)),
+            width: Number(Xml.attr(extent, 'cx', 0)),
+            height: Number(Xml.attr(extent, 'cy', 0)),
+            childX: Number(Xml.attr(childOffset, 'x', 0)),
+            childY: Number(Xml.attr(childOffset, 'y', 0)),
+            childWidth: Number(Xml.attr(childExtent, 'cx', 0)),
+            childHeight: Number(Xml.attr(childExtent, 'cy', 0))
+        };
+    }
+
+    function applyGroupTransform(shape, group) {
+        var scaleX = group.childWidth > 0 ? group.width / group.childWidth : 1;
+        var scaleY = group.childHeight > 0 ? group.height / group.childHeight : 1;
+        shape.x = group.x + (Number(shape.x || 0) - group.childX) * scaleX;
+        shape.y = group.y + (Number(shape.y || 0) - group.childY) * scaleY;
+        shape.width = Number(shape.width || 0) * scaleX;
+        shape.height = Number(shape.height || 0) * scaleY;
     }
 
     function parseTextShape(node, fallbackWidth, fallbackHeight, defaultFont) {

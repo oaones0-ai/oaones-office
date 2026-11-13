@@ -41,6 +41,19 @@
         return name;
     }
 
+    function isMacroEntry(name) {
+        return /(?:^|\/)vbaProject\.bin$/i.test(name)
+            || /(?:^|\/)vbaData\.xml$/i.test(name)
+            || /^xl\/macrosheets\//i.test(name);
+    }
+
+    function isActiveContentEntry(name) {
+        return isMacroEntry(name)
+            || /^(?:word|ppt)\/activeX\//i.test(name)
+            || /^ppt\/embeddings\//i.test(name)
+            || /^(?:word|xl)\/embeddings\/(?:oleObject|package)[^/]*$/i.test(name);
+    }
+
     function findEnd(view, length) {
         var minimum = Math.max(0, length - 65557);
         for (var offset = length - 22; offset >= minimum; offset -= 1) {
@@ -144,17 +157,19 @@
             kind = 'pptx';
         }
         var macro = false;
+        var activeContent = false;
         names.forEach(function (name) {
-            if (/vbaProject\.bin$/i.test(name)
-                    || /^xl\/macrosheets\//i.test(name)
-                    || /^ppt\/embeddings\//i.test(name)
-                    || /^word\/embeddings\/oleObject/i.test(name)) {
+            if (isMacroEntry(name)) {
                 macro = true;
+            }
+            if (isActiveContentEntry(name)) {
+                activeContent = true;
             }
         });
         return {
             kind: kind,
             macro: macro,
+            activeContent: activeContent,
             entries: entries,
             names: names,
             totalUncompressed: totalUncompressed
@@ -243,6 +258,8 @@
         inspect: inspect,
         unzipSelected: unzipSelected,
         xmlText: xmlText,
-        validateXmlFiles: validateXmlFiles
+        validateXmlFiles: validateXmlFiles,
+        isMacroEntry: isMacroEntry,
+        isActiveContentEntry: isActiveContentEntry
     };
 })(self);

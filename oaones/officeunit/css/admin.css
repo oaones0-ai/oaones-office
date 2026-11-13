@@ -720,36 +720,26 @@ body.ou-picker-open {
     border-color: #e2c78f;
 }
 
-.ou-format-group-main {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
-    gap: 16px;
-    min-width: 0;
+.ou-format-group .ou-format-option-head {
+    grid-row: 1;
+    grid-column: 1;
 }
 
 .ou-format-group .ou-format-toggle {
     grid-row: 1;
+    grid-column: 2;
 }
 
 .ou-format-extensions {
+    grid-row: 2;
+    grid-column: 1 / -1;
     min-width: 0;
     margin: 0;
-    overflow-x: auto;
     padding: 2px 0 4px;
     color: #315ca2;
     font: 600 12px/1.6 Consolas, "SFMono-Regular", monospace;
-    scrollbar-width: thin;
-    white-space: nowrap;
-}
-
-.ou-format-extensions::-webkit-scrollbar {
-    height: 5px;
-}
-
-.ou-format-extensions::-webkit-scrollbar-thumb {
-    border-radius: 99px;
-    background: #b7cae3;
+    overflow-wrap: anywhere;
+    white-space: normal;
 }
 
 .ou-format-option-head {

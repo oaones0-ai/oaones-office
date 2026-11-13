@@ -32,7 +32,8 @@ public final class OfficeUnitConfig {
                     + "css,scss,less,yaml,yml,md,markdown,sh,bash,zsh,bat,cmd,"
                     + "ps1,psd1,psm1,properties,ini,in,toml,swift,vue,diff,patch,"
                     + "vb,vbs,groovy,gradle,dart,coffee,pl,pm,conf,"
-                    + "doc,docx,xlsx,xls,csv,tsv,ppt,pptx,dotx,xlsb,ods,potx,ppsx,ofd";
+                    + "doc,docx,dotx,docm,dotm,xlsx,xls,xlsb,xlsm,xltm,csv,tsv,"
+                    + "ppt,pptx,potx,ppsx,pptm,potm,ppsm,ods,ofd";
 
     private static volatile Snapshot cache;
 
@@ -100,9 +101,9 @@ public final class OfficeUnitConfig {
         try {
             weaver.general.BaseBean bean = new weaver.general.BaseBean();
             String usePreview = bean.getPropValue("docpreview", "IsUseDocPreview");
-            String previewType = bean.getPropValue("docpreview", "DocPreviewType");
-            return "1".equals(OfficeUnitUtil.trim(usePreview))
-                    && "2".equals(OfficeUnitUtil.trim(previewType));
+            // DocPreviewType and isUsePDFViewer select E9's legacy conversion
+            // renderer. Browser-side OfficeUnit preview does not depend on either.
+            return "1".equals(OfficeUnitUtil.trim(usePreview));
         } catch (Throwable t) {
             return false;
         }
@@ -162,8 +163,6 @@ public final class OfficeUnitConfig {
                         false),
                 OfficeUnitUtil.b(properties.getProperty("officeunit.preview.allow_remote_fonts"),
                         false),
-                OfficeUnitUtil.b(properties.getProperty("officeunit.preview.allow_macro_formats"),
-                        false),
                 defaultIfEmpty(properties.getProperty("officeunit.preview.legacy_action"), "download"),
                 normalizeFormats(properties.getProperty("officeunit.preview.native_formats"),
                         DEFAULT_NATIVE),
@@ -198,8 +197,6 @@ public final class OfficeUnitConfig {
                 + (config.allowExternalLinks ? "true" : "false") + "\n"
                 + "officeunit.preview.allow_remote_fonts="
                 + (config.allowRemoteFonts ? "true" : "false") + "\n"
-                + "officeunit.preview.allow_macro_formats="
-                + (config.allowMacroFormats ? "true" : "false") + "\n"
                 + "officeunit.preview.legacy_action=" + ascii(config.legacyAction) + "\n"
                 + "officeunit.preview.native_formats=" + ascii(config.nativeFormats) + "\n"
                 + "officeunit.preview.formats=" + ascii(config.formats) + "\n";
@@ -299,7 +296,6 @@ public final class OfficeUnitConfig {
         public final int ticketTtlSeconds;
         public final boolean allowExternalLinks;
         public final boolean allowRemoteFonts;
-        public final boolean allowMacroFormats;
         public final String legacyAction;
         public final String nativeFormats;
         public final String formats;
@@ -310,7 +306,7 @@ public final class OfficeUnitConfig {
                        int maxPageCount, int maxSheetCount, int maxCellCount, int maxSlideCount,
                        int maxShapeCount, long maxAssetBytes, int parseTimeoutSeconds,
                        int ticketTtlSeconds, boolean allowExternalLinks, boolean allowRemoteFonts,
-                       boolean allowMacroFormats, String legacyAction, String nativeFormats,
+                       String legacyAction, String nativeFormats,
                        String formats) {
             this.enabled = enabled;
             this.includeDirs = includeDirs;
@@ -332,7 +328,6 @@ public final class OfficeUnitConfig {
             this.ticketTtlSeconds = ticketTtlSeconds;
             this.allowExternalLinks = allowExternalLinks;
             this.allowRemoteFonts = allowRemoteFonts;
-            this.allowMacroFormats = allowMacroFormats;
             this.legacyAction = legacyAction;
             this.nativeFormats = nativeFormats;
             this.formats = formats;
@@ -388,7 +383,7 @@ public final class OfficeUnitConfig {
                     adminIds, mode, maxInputBytes, maxUncompressedBytes, maxArchiveEntries,
                     maxCompressionRatio, maxXmlBytes, maxPageCount, maxSheetCount, maxCellCount,
                     maxSlideCount, maxShapeCount, maxAssetBytes, parseTimeoutSeconds,
-                    ticketTtlSeconds, allowExternalLinks, allowRemoteFonts, allowMacroFormats,
+                    ticketTtlSeconds, allowExternalLinks, allowRemoteFonts,
                     legacyAction, nativeFormats, normalizeFormatList(nextFormats));
         }
     }

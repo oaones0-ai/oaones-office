@@ -62,6 +62,18 @@
             technology: '浏览器端 OOXML 渲染（docx-preview）',
             tip: 'Word 模板按 DOCX OOXML 方式在浏览器内解析渲染，复杂模板元素可能降级。'
         },
+        docm: {
+            label: 'DOCM',
+            level: '尽力支持',
+            technology: '浏览器端 OOXML 只读渲染',
+            tip: 'Word 宏文档以只读方式解析，宏和活动内容会被忽略，不执行任何宏。'
+        },
+        dotm: {
+            label: 'DOTM',
+            level: '尽力支持',
+            technology: '浏览器端 OOXML 只读渲染',
+            tip: 'Word 宏模板以只读方式解析，宏和活动内容会被忽略，不执行任何宏。'
+        },
         xlsb: {
             label: 'XLSB',
             level: '尽力支持',
@@ -74,6 +86,18 @@
             technology: '浏览器端 SheetJS 解析',
             tip: 'OpenDocument 表格在浏览器内通过 SheetJS 解析，复杂样式可能降级。'
         },
+        xlsm: {
+            label: 'XLSM',
+            level: '尽力支持',
+            technology: '浏览器端 SheetJS 只读解析',
+            tip: 'Excel 宏工作簿以只读方式解析，仅显示工作表和缓存值，不执行宏。'
+        },
+        xltm: {
+            label: 'XLTM',
+            level: '尽力支持',
+            technology: '浏览器端 SheetJS 只读解析',
+            tip: 'Excel 宏模板以只读方式解析，仅显示工作表和缓存值，不执行宏。'
+        },
         potx: {
             label: 'POTX',
             level: '尽力支持',
@@ -85,6 +109,24 @@
             level: '尽力支持',
             technology: '浏览器端 OOXML 解析渲染',
             tip: 'PowerPoint 放映文件按 PPTX OOXML 方式在浏览器内解析渲染，动画不会执行。'
+        },
+        pptm: {
+            label: 'PPTM',
+            level: '尽力支持',
+            technology: '浏览器端 OOXML 只读渲染',
+            tip: 'PowerPoint 宏演示文稿以只读方式解析，宏和活动内容会被忽略，不执行任何宏。'
+        },
+        potm: {
+            label: 'POTM',
+            level: '尽力支持',
+            technology: '浏览器端 OOXML 只读渲染',
+            tip: 'PowerPoint 宏模板以只读方式解析，宏和活动内容会被忽略，不执行任何宏。'
+        },
+        ppsm: {
+            label: 'PPSM',
+            level: '尽力支持',
+            technology: '浏览器端 OOXML 只读渲染',
+            tip: 'PowerPoint 宏放映文件以只读方式解析，不执行宏、动画或播放行为。'
         },
         ofd: {
             label: 'OFD',
@@ -476,8 +518,6 @@
             + (summary.some ? ' partial' : '');
         card.setAttribute('data-format-group', 'text');
 
-        var main = document.createElement('div');
-        main.className = 'ou-format-group-main';
         var head = document.createElement('div');
         head.className = 'ou-format-option-head';
         var name = document.createElement('div');
@@ -514,10 +554,9 @@
         toggle.appendChild(stateLabel);
         toggle.appendChild(switchControl);
 
-        main.appendChild(head);
-        main.appendChild(extensions);
-        card.appendChild(main);
+        card.appendChild(head);
         card.appendChild(toggle);
+        card.appendChild(extensions);
         target.appendChild(card);
     }
 

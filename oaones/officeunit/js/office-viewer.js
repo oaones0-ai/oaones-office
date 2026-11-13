@@ -16,7 +16,6 @@
         OFFICE_PREVIEW_FORMAT_DISABLED: '该文件格式未启用在线预览，请下载查看',
         OFFICE_PREVIEW_LEGACY_UNSUPPORTED: '旧版 Office 格式暂不支持在线预览，请下载查看',
         OFFICE_PREVIEW_ENCRYPTED: '文档已加密，请下载后输入密码打开',
-        OFFICE_PREVIEW_MACRO_BLOCKED: '出于安全原因，宏格式文档已被禁止预览',
         OFFICE_PREVIEW_FILE_FETCH_FAILED: '文档加载失败，请稍后重试',
         OFFICE_PREVIEW_ARCHIVE_INVALID: '文档结构异常，无法安全预览',
         OFFICE_PREVIEW_ARCHIVE_TOO_LARGE: '文档解压后内容过大，暂不支持预览',
@@ -26,6 +25,17 @@
         OFFICE_PREVIEW_OUT_OF_MEMORY: '浏览器可用内存不足，请关闭其他预览后重试',
         OFFICE_PREVIEW_TICKET_EXPIRED: '预览会话已失效，请重新打开'
     };
+    var ACCESS_CONTEXT_PARAMETERS = [
+        'authStr', 'authSignatureStr', 'isrequest', 'requestid', 'desrequestid',
+        'secondViewId', 'isfromreport', 'relateid', 'wflinkno',
+        'fromCommunication', 'iscowork', 'f_weaver_belongto_userid',
+        'f_weaver_belongto_usertype', 'fromFlowDoc', 'ismonitor',
+        'meetingid', 'workplanid', 'votingId', 'blogDiscussid', 'coworkid',
+        'formmode_authorize', 'authorizemodeId', 'authorizeformmodebillId',
+        'authorizefieldid', 'authorizeformModeReplyid', 'authorizefMReplyFName',
+        'checkjson', 'cwid', 'ecme_authorize', 'authorizebillId',
+        'authorizefeaId'
+    ];
 
     function OfficeViewer(options) {
         if (!options || !options.container) {
@@ -41,6 +51,7 @@
         this.imageFileId = intValue(options.imageFileId);
         this.fileVersion = intValue(options.fileVersion);
         this.fileName = String(options.fileName || 'Office 文档');
+        this.accessContext = normalizeAccessContext(options.accessContext);
         this.loadingKey = String(options.loadingKey
             || this.id);
         this.loadingText = String(options.loadingText || LOADING_TEXT);
@@ -186,6 +197,7 @@
             renderOptions.fileUrl = prepared.fileUrl;
             renderOptions.legacyUrl = prepared.legacyUrl;
             renderOptions.extension = prepared.extension;
+            renderOptions.accessContext = this.accessContext;
             renderOptions.signal = this.abortController
                 ? this.abortController.signal : undefined;
         }
@@ -241,11 +253,39 @@
         return viewer === 'legacy-doc' || viewer === 'legacy-ppt';
     }
 
+    function normalizeAccessContext(value) {
+        var target = new URLSearchParams();
+        var source;
+        try {
+            source = new URLSearchParams(String(value || ''));
+        } catch (ignore) {
+            return target;
+        }
+        appendAccessContext(target, source);
+        return target;
+    }
+
+    function appendAccessContext(target, source) {
+        if (!target || !source) {
+            return;
+        }
+        ACCESS_CONTEXT_PARAMETERS.forEach(function (name) {
+            var values = typeof source.getAll === 'function'
+                ? source.getAll(name) : [source.get(name)];
+            values.forEach(function (value) {
+                if (value !== null && value !== undefined && String(value) !== '') {
+                    target.append(name, String(value));
+                }
+            });
+        });
+    }
+
     OfficeViewer.prototype.prepare = async function () {
         var body = new URLSearchParams();
         body.set('docId', String(this.docId));
         body.set('imageFileId', String(this.imageFileId));
         body.set('fileVersion', String(this.fileVersion));
+        appendAccessContext(body, this.accessContext);
         var response;
         try {
             response = await fetch(this.apiUrl
@@ -974,6 +1014,7 @@
         var url = new URL(prepared.fileUrl,
             new URL(viewer.apiUrl, global.location.href));
         url.searchParams.set('token', prepared.fileToken);
+        appendAccessContext(url.searchParams, viewer.accessContext);
         var response;
         try {
             response = await fetch(url.toString(), {
@@ -1106,7 +1147,7 @@
             } else {
                 url.pathname = '/js/worker/office-parser.worker.js';
             }
-            url.search = '?v=2026110402';
+            url.search = '?v=2026111201';
             return url.toString();
         } catch (ignore) {
             return '/oaones/officeunit/js/worker/office-parser.worker.js';
@@ -1238,6 +1279,7 @@
                 imageFileId: root.getAttribute('data-image-file-id'),
                 fileVersion: root.getAttribute('data-file-version'),
                 fileName: root.getAttribute('data-file-name'),
+                accessContext: root.getAttribute('data-access-context'),
                 loadingKey: root.getAttribute('data-loading-key'),
                 loadingText: root.getAttribute('data-loading-text')
             });

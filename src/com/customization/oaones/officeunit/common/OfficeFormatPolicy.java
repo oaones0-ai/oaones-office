@@ -54,7 +54,7 @@ public final class OfficeFormatPolicy {
             return new Format(ext, viewer(ext), LEVEL_BEST_EFFORT, true, "");
         }
         if (MACROS.contains(ext)) {
-            return new Format(ext, "", "", false, "OFFICE_PREVIEW_MACRO_BLOCKED");
+            return new Format(ext, viewer(ext), LEVEL_BEST_EFFORT, true, "");
         }
         if (LEGACY.contains(ext)) {
             return new Format(ext, "", "", false, "OFFICE_PREVIEW_LEGACY_UNSUPPORTED");
@@ -70,6 +70,7 @@ public final class OfficeFormatPolicy {
         values.addAll(TEXT);
         values.addAll(STANDARD);
         values.addAll(BEST_EFFORT);
+        values.addAll(MACROS);
         return values;
     }
 
@@ -100,10 +101,13 @@ public final class OfficeFormatPolicy {
         if ("ppt".equals(ext)) {
             return "legacy-ppt";
         }
-        if ("docx".equals(ext) || "dotx".equals(ext)) {
+        if ("docx".equals(ext) || "dotx".equals(ext)
+                || "docm".equals(ext) || "dotm".equals(ext)) {
             return "docx";
         }
-        if ("pptx".equals(ext) || "potx".equals(ext) || "ppsx".equals(ext)) {
+        if ("pptx".equals(ext) || "potx".equals(ext) || "ppsx".equals(ext)
+                || "pptm".equals(ext) || "potm".equals(ext)
+                || "ppsm".equals(ext)) {
             return "pptx";
         }
         return "spreadsheet";

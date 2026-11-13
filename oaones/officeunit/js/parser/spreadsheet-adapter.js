@@ -29,18 +29,19 @@
         var warnings = [];
         if (zip) {
             inspection = Zip.inspect(buffer, limits);
-            if (inspection.macro) {
-                throw new Zip.PreviewError('OFFICE_PREVIEW_MACRO_BLOCKED', '宏内容已阻止');
-            }
             if (inspection.kind !== 'unknown'
                     && inspection.kind !== 'spreadsheet') {
                 throw new Zip.PreviewError('OFFICE_PREVIEW_ARCHIVE_INVALID',
                     '文件内容与表格扩展名不匹配');
             }
             var xmlFiles = Zip.unzipSelected(buffer, inspection, function (name) {
-                return /\.(xml|rels)$/i.test(name);
+                return /\.(xml|rels)$/i.test(name)
+                    && !Zip.isActiveContentEntry(name);
             }, limits.maxUncompressedBytes);
             warnings = warnings.concat(Zip.validateXmlFiles(xmlFiles, limits));
+            if (inspection.macro) {
+                warnings.push('工作簿包含宏内容，已忽略宏并以只读方式预览。');
+            }
             if (global.OfficeSpreadsheetOoxml) {
                 try {
                     ooxml = global.OfficeSpreadsheetOoxml.parse(xmlFiles, limits);

@@ -4,12 +4,12 @@
     importScripts(
         '../vendor/fflate.min.js',
         '../vendor/xlsx.full.min.js',
-        '../parser/zip-security.js',
-        '../parser/xml-lite.js',
-        '../parser/spreadsheet-ooxml.js',
-        '../parser/docx-adapter.js',
-        '../parser/spreadsheet-adapter.js',
-        '../parser/pptx-adapter.js'
+        '../parser/zip-security.js?v=2026111201',
+        '../parser/xml-lite.js?v=2026111201',
+        '../parser/spreadsheet-ooxml.js?v=2026111201',
+        '../parser/docx-adapter.js?v=2026111201',
+        '../parser/spreadsheet-adapter.js?v=2026111201',
+        '../parser/pptx-adapter.js?v=2026111201'
     );
 
     var handlers = {
@@ -86,7 +86,6 @@
             OFFICE_PREVIEW_FILE_TOO_LARGE: '文件过大，暂不支持在线预览',
             OFFICE_PREVIEW_UNSUPPORTED: '暂不支持预览此文件格式',
             OFFICE_PREVIEW_ENCRYPTED: '文档已加密，请下载后输入密码打开',
-            OFFICE_PREVIEW_MACRO_BLOCKED: '出于安全原因，宏格式文档已被禁止预览',
             OFFICE_PREVIEW_ARCHIVE_INVALID: '文档结构异常，无法安全预览',
             OFFICE_PREVIEW_ARCHIVE_TOO_LARGE: '文档解压后内容过大，暂不支持预览',
             OFFICE_PREVIEW_PARSE_FAILED: '文档解析失败，请下载后查看'
