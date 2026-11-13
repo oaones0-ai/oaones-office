@@ -66,3 +66,11 @@ log4j.additivity.mylog=false
 ```text
 1.管理页面：/oaones\officeunit\page/admin.jsp
 ```
+## 5. 注意事项
+
+```text
+泛微原有配置文件docpreview.properties，最好保持下面的值：
+DocPreviewType=2
+isUsePDFViewer=1
+如果依次是1 0，也是兼容的，但是页面格式不是很美观。
+```
