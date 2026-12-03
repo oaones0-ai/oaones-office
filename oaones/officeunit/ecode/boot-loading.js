@@ -7,6 +7,7 @@
     var finishTimer = null;
     var completedSource = null;
     var positionedFrame = null;
+    var ATTACHMENT_PREVIEW_SELECTOR = '#wea_doc_detail_content .list-content';
     function root() {
         return document.getElementById('oaOfficeUnitBootLoading');
     }
@@ -126,7 +127,18 @@
             return '';
         }
         var source = frame.getAttribute('src');
-        return source === null || source === undefined ? '' : String(source);
+        source = source === null || source === undefined ? '' : String(source);
+        try {
+            var current = frame.contentWindow
+                && frame.contentWindow.location
+                && frame.contentWindow.location.href;
+            if (current && current !== 'about:blank') {
+                source = String(current);
+            }
+        } catch (ignore) {
+            // Cross-origin frames keep using their declared src attribute.
+        }
+        return source;
     }
     window.addEventListener('message', function (event) {
         if (!event || event.origin !== window.location.origin) {
@@ -159,6 +171,9 @@
             return false;
         }
     }
+    function isPermissionDeniedFrame(source) {
+        return /\/noright\.jsp(?:[?#]|$)/i.test(String(source || ''));
+    }
     function isAttachmentTabActive() {
         var tab = document.querySelector(
             '[role="tab"][aria-selected="true"]');
@@ -170,7 +185,7 @@
         if (!isAttachmentTabActive()) {
             return null;
         }
-        return document.querySelector('#wea_doc_detail_content .list-content')
+        return document.querySelector(ATTACHMENT_PREVIEW_SELECTOR)
             || (frame && frame.parentNode)
             || document.querySelector(
                 '.wea-doc-detail-content-inner-tab-content');
@@ -178,18 +193,27 @@
     function syncFrame() {
         var frame = document.getElementById('mainiframe');
         var target = attachmentTarget(frame);
-        if (!target) {
+        // E9 renders native image attachments directly in the pane without an iframe.
+        if (!target || (!frame && document.querySelector(
+                ATTACHMENT_PREVIEW_SELECTOR + ' > div > img[src]'))) {
             hide();
             return;
         }
         var source = frame
             ? frameSource(frame) : '';
+        if (isPermissionDeniedFrame(source)) {
+            hide();
+            return;
+        }
+        var waitingForPreview = !source || source === 'about:blank'
+            || isOfficeFrameSource(source);
         if (!root()) {
             if (!frame || (source !== completedSource
-                    && (!source || source === 'about:blank'
-                        || isOfficeFrameSource(source)))) {
+                    && waitingForPreview)) {
                 show('文档加载中ing', target);
             }
+        } else if (!waitingForPreview) {
+            hide();
         } else {
             position(target);
         }

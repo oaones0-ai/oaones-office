@@ -21,6 +21,16 @@
         }
     }
 
+    function fallbackFontUrl() {
+        try {
+            return new URL('../vendor/fonts/SourceHanSansCN-Regular.otf?v=1.0.0',
+                scriptUrl).toString();
+        } catch (ignore) {
+            return '/oaones/officeunit/js/vendor/fonts/'
+                + 'SourceHanSansCN-Regular.otf?v=1.0.0';
+        }
+    }
+
     function ensureStyles(shadowRoot) {
         if (!shadowRoot
                 || shadowRoot.querySelector('link[data-oa-ofdrw-viewer-style]')) {
@@ -107,6 +117,12 @@
             theme: 'light',
             locale: 'zh-CN',
             updateHash: false,
+            fonts: {
+                default: [{
+                    url: fallbackFontUrl(),
+                    family: 'Source Han Sans CN'
+                }]
+            },
             features: {
                 attachments: false,
                 export: false,

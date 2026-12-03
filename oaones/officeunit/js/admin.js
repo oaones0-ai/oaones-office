@@ -173,7 +173,13 @@
             try {
                 response = JSON.parse(xhr.responseText || '{}');
             } catch (ignore) {
-                response = {code: -1, msg: '服务器返回格式不正确'};
+                response = {
+                    code: -1,
+                    msg: xhr.status >= 500
+                        ? '管理接口异常（HTTP ' + xhr.status
+                            + '），请检查服务端 JSP 和 classbean 部署'
+                        : '服务器返回格式不正确'
+                };
             }
             if (xhr.status < 200 || xhr.status >= 300 || response.code !== 0) {
                 done(new Error(response.msg || ('请求失败（HTTP ' + xhr.status + '）')));

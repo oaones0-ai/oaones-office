@@ -13,8 +13,10 @@ import org.apache.poi.hwpf.HWPFOldDocument;
 import org.apache.poi.hwpf.OldWordFileFormatException;
 import org.apache.poi.hwpf.converter.PicturesManager;
 import org.apache.poi.hwpf.converter.WordToHtmlConverter;
+import org.apache.poi.hwpf.usermodel.CharacterRun;
 import org.apache.poi.hwpf.usermodel.PictureType;
 import org.apache.poi.poifs.filesystem.POIFSFileSystem;
+import org.w3c.dom.Element;
 import weaver.file.ImageFileManager;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -198,7 +200,14 @@ public final class OfficeLegacyPreviewService {
 
             org.w3c.dom.Document html = DocumentBuilderFactory.newInstance()
                     .newDocumentBuilder().newDocument();
-            WordToHtmlConverter converter = new WordToHtmlConverter(html);
+            WordToHtmlConverter converter = new WordToHtmlConverter(html) {
+                @Override
+                protected void outputCharacters(Element block, CharacterRun run, String text) {
+                    if (!run.isMarkedDeleted()) {
+                        super.outputCharacters(block, run, text);
+                    }
+                }
+            };
             converter.setPicturesManager(new EmbeddedPicturesManager(
                     config.maxAssetBytes));
             converter.processDocument(word);

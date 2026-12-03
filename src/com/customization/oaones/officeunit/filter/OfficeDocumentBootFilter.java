@@ -49,8 +49,13 @@ public class OfficeDocumentBootFilter implements Filter {
             return;
         }
         httpRequest.setAttribute(INJECTED_ATTRIBUTE, Boolean.TRUE);
-        chain.doFilter(httpRequest, new BootInjectingResponse(
-                httpResponse, injection(httpRequest)));
+        BootInjectingResponse bootResponse = new BootInjectingResponse(
+                httpResponse, injection(httpRequest));
+        try {
+            chain.doFilter(httpRequest, bootResponse);
+        } finally {
+            bootResponse.flushPending();
+        }
     }
 
     @Override
@@ -77,7 +82,7 @@ public class OfficeDocumentBootFilter implements Filter {
     private String injection(HttpServletRequest request) {
         String contextPath = OfficeUnitUtil.trim(request.getContextPath());
         String scriptUrl = OfficeUnitUtil.escapeHtml(contextPath
-                + "/oaones/officeunit/ecode/boot-loading.js?v=2026110408");
+                + "/oaones/officeunit/ecode/boot-loading.js?v=2026111601");
         return "<style data-oaones-officeunit-boot>"
                 + ".oa-office-ecode-loading{position:fixed;left:0;top:0;width:100%;"
                 + "height:100%;z-index:2147483000;display:flex;align-items:center;"
@@ -118,6 +123,12 @@ public class OfficeDocumentBootFilter implements Filter {
                         response.getWriter(), injection), true);
             }
             return writer;
+        }
+
+        private void flushPending() {
+            if (writer != null) {
+                writer.flush();
+            }
         }
 
         @Override
@@ -163,9 +174,17 @@ public class OfficeDocumentBootFilter implements Filter {
 
         @Override
         public void flush() throws IOException {
-            if (injected) {
-                target.flush();
+            if (!injected) {
+                injectIfReady(false);
             }
+            if (!injected) {
+                // A short response such as E9's router-only JSP may finish via
+                // flush without ever emitting <body>. Preserve that content.
+                target.write(pending.toString());
+                pending.setLength(0);
+                injected = true;
+            }
+            target.flush();
         }
 
         @Override

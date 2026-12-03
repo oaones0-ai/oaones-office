@@ -115,13 +115,13 @@ public final class OfficeFileAccessSupport {
     private static boolean hasReadPermission(int docId, User user, HttpServletRequest request) {
         try {
             DocViewPermission permission = new DocViewPermission();
-            Map<String, Boolean> levels = permission.getShareLevel(docId, user, false);
-            boolean readable = levels != null
-                    && Boolean.TRUE.equals(levels.get(DocViewPermission.READ));
-            if (!readable && request != null) {
-                readable = permission.hasRightFromOtherMould(docId, user, request);
+            if (!permission.hasRightForSecret(user, docId)) {
+                return false;
             }
-            return readable;
+            Map<String, String> params = permission.getParamMap(request);
+            params.put("useNew", "1");
+            return permission.getDocRead(
+                    user, docId, params, request, null);
         } catch (Throwable t) {
             OfficeUnitLog.error("文档阅读权限校验失败 docId=" + docId
                     + " userId=" + (user == null ? 0 : user.getUID()), t);

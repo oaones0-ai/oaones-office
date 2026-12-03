@@ -29,6 +29,7 @@ import java.net.URLEncoder;
 public class OfficePreviewFilter implements Filter {
 
     private static final String ORIGINAL_MARKER = "officeunit.original";
+    private static final String NATIVE_FALLBACK_PARAMETER = "officeunit.native";
     private static final String INTERCEPT_MARKER = "oaones.officeunit.browser-preview";
     private static final String[] ACCESS_CONTEXT_PARAMETERS = {
             "authStr", "authSignatureStr", "isrequest", "requestid", "desrequestid",
@@ -88,7 +89,7 @@ public class OfficePreviewFilter implements Filter {
             file = OfficeFileAccessSupport.resolveForPrepare(httpRequest, user, config);
         } catch (Throwable t) {
             // Permission failures and unsupported files retain E9's original handling.
-            chain.doFilter(request, response);
+            fallbackToNative(httpRequest, httpResponse, chain);
             return;
         }
 
@@ -123,6 +124,30 @@ public class OfficePreviewFilter implements Filter {
         }
         return path.endsWith("/docs/docpreview/main.jsp")
                 || path.endsWith("/docs/view/main.jsp");
+    }
+
+    private void fallbackToNative(HttpServletRequest request,
+                                  HttpServletResponse response,
+                                  FilterChain chain)
+            throws IOException, ServletException {
+        String nativePath = OfficeUnitUtil.trim(
+                request.getParameter(NATIVE_FALLBACK_PARAMETER));
+        String contextPath = OfficeUnitUtil.trim(request.getContextPath());
+        if (nativePath.length() == 0
+                || (!nativePath.startsWith("/docs/")
+                    && !nativePath.startsWith(contextPath + "/docs/"))
+                || nativePath.indexOf('\r') >= 0
+                || nativePath.indexOf('\n') >= 0) {
+            chain.doFilter(request, response);
+            return;
+        }
+        String targetPath = contextPath.length() > 0
+                && !nativePath.startsWith(contextPath + "/")
+                ? contextPath + nativePath : nativePath;
+        String separator = nativePath.indexOf('?') >= 0 ? "&" : "?";
+        response.reset();
+        response.sendRedirect(targetPath + separator
+                + ORIGINAL_MARKER + "=1");
     }
 
     private boolean isLegacyAttachmentPath(String path) {
@@ -196,7 +221,7 @@ public class OfficePreviewFilter implements Filter {
             out.print("<script src=\"" + contextPath
                     + "/oaones/officeunit/js/vendor/ofdrw/ofdrw-viewer-ui.min.js?v=0.1.7\"></script>");
             out.print("<script src=\"" + contextPath
-                    + "/oaones/officeunit/js/render/ofd-renderer.js?v=2026110402\"></script>");
+                    + "/oaones/officeunit/js/render/ofd-renderer.js?v=2026112001\"></script>");
         } else if ("text".equals(file.format.viewer)) {
             out.print("<script src=\"" + contextPath
                     + "/oaones/officeunit/js/vendor/codemirror/lib/codemirror.js"

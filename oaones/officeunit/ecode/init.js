@@ -1,6 +1,7 @@
 /**
  * OAones OfficeUnit E-code adapter.
- * Rewrites E9 getAccFileConvert before the SPA sets sysRemind.jsp.
+ * Rewrites E9 attachment conversion responses before the SPA sets the
+ * original PDF/HTML reminder page.
  */
 (function (window, document) {
     'use strict';
@@ -10,7 +11,10 @@
     }
     window.__oaonesOfficeUnitEcodeInstalled = true;
 
-    var API_PATH = '/api/doc/acc/getAccFileConvert';
+    var GET_ACC_FILE_CONVERT_PATH = '/api/doc/acc/getAccFileConvert';
+    var CONVERT_FILE_PATH = '/api/doc/acc/convertFile';
+    var PREVIEW_POLICY_PATH =
+        '/oaones/officeunit/page/api.jsp?action=public.officeunit.preview.shouldUse';
     var PREVIEW_PATH = '/docs/docpreview/main.jsp';
     var LOADING_TEXT = '文档加载中ing';
     var LOADING_COMPLETE_TEXT = '文档已加载完毕';
@@ -34,22 +38,35 @@
     ].join('');
     var AUTH_KEYS = [
         'authStr', 'authSignatureStr', 'isrequest', 'requestid', 'desrequestid',
-        'f_weaver_belongto_userid', 'f_weaver_belongto_usertype',
-        'fromFlowDoc', 'meetingid', 'workplanid'
+        'secondViewId', 'isfromreport', 'relateid', 'wflinkno',
+        'fromCommunication', 'iscowork', 'f_weaver_belongto_userid',
+        'f_weaver_belongto_usertype', 'fromFlowDoc', 'ismonitor',
+        'meetingid', 'workplanid', 'votingId', 'blogDiscussid', 'coworkid',
+        'formmode_authorize', 'authorizemodeId', 'authorizeformmodebillId',
+        'authorizefieldid', 'authorizeformModeReplyid', 'authorizefMReplyFName',
+        'checkjson', 'cwid', 'ecme_authorize', 'authorizebillId',
+        'authorizefeaId'
     ];
     var CONVERTIBLE_EXTENSIONS = {
         doc: true,
         docx: true,
         dotx: true,
+        docm: true,
+        dotm: true,
         xlsx: true,
         xls: true,
         xlsb: true,
+        xlsm: true,
+        xltm: true,
         csv: true,
         tsv: true,
         ppt: true,
         pptx: true,
         potx: true,
         ppsx: true,
+        pptm: true,
+        potm: true,
+        ppsm: true,
         ods: true,
         ofd: true,
         txt: true,
@@ -127,13 +144,39 @@
     var directLoadingFrame = null;
     var directLoadingHideTimer = null;
     var directLoadingPositionBound = false;
+    var previewPolicies = Object.create(null);
+    var previewPolicyRequests = Object.create(null);
 
     function contentPath() {
         return window.ecologyContentPath || '';
     }
 
-    function isDocumentDetailPage() {
-        return /\/spa\/document\/index\.jsp$/i.test(window.location.pathname);
+    function isDocumentPreviewPage() {
+        return /\/spa\/document\/index(?:2file)?\.jsp$/i.test(window.location.pathname);
+    }
+
+    function isLegacyAttachmentPage() {
+        return /\/spa\/document\/index2file\.jsp$/i.test(window.location.pathname);
+    }
+
+    function currentPreviewFrame() {
+        var primaryId = isLegacyAttachmentPage() ? 'officeShow' : 'mainiframe';
+        var primary = document.getElementById(primaryId);
+        if (primary) {
+            return primary;
+        }
+        return document.getElementById('mainiframe')
+            || document.getElementById('officeShow')
+            || document.getElementById('OnlyOffice')
+            || document.getElementById('webOffice');
+    }
+
+    function requestPath(value) {
+        try {
+            return new URL(value, window.location.origin).pathname;
+        } catch (ignore) {
+            return String(value || '').split('?')[0];
+        }
     }
 
     function queryMap(value) {
@@ -193,6 +236,94 @@
 
     function currentParams() {
         return queryMap(window.location.search);
+    }
+
+    function previewPolicyKey(docId, imageFileId) {
+        return String(docId || '') + ':' + String(imageFileId || '');
+    }
+
+    function setPreviewPolicy(docId, imageFileId, allowed) {
+        previewPolicies[previewPolicyKey(docId, imageFileId)] = allowed === true;
+    }
+
+    function requestPreviewPolicy(docId, imageFileId) {
+        var key = previewPolicyKey(docId, imageFileId);
+        if (Object.prototype.hasOwnProperty.call(previewPolicies, key)
+                || previewPolicyRequests[key]) {
+            return;
+        }
+        if (typeof window.fetch !== 'function') {
+            return;
+        }
+        var url = new URL(contentPath() + PREVIEW_POLICY_PATH,
+            window.location.origin);
+        url.searchParams.set('docId', String(docId));
+        url.searchParams.set('imageFileId', String(imageFileId));
+        previewPolicyRequests[key] = true;
+        var finish = function (allowed) {
+            delete previewPolicyRequests[key];
+            setPreviewPolicy(docId, imageFileId, allowed);
+            scheduleFrameCheck();
+        };
+        var preflightPreview = function () {
+            var previewUrl = buildPreviewUrl(docId, imageFileId, currentParams());
+            try {
+                window.fetch(previewUrl, {
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'text/html'
+                    }
+                }).then(function (response) {
+                    finish(!!response && response.status === 200
+                        && requestPath(response.url) === PREVIEW_PATH
+                        && !isPermissionDeniedSource(response.url));
+                }).catch(function () {
+                    finish(false);
+                });
+            } catch (ignore) {
+                finish(false);
+            }
+        };
+        try {
+            window.fetch(url.pathname + url.search, {
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            }).then(function (response) {
+                if (!response || !response.ok) {
+                    return null;
+                }
+                return response.json().catch(function () {
+                    return null;
+                });
+            }).then(function (result) {
+                if (result && result.data
+                        && typeof result.data.shouldUse === 'boolean') {
+                    finish(result.data.shouldUse === true);
+                    return;
+                }
+                preflightPreview();
+            }).catch(function () {
+                preflightPreview();
+            });
+        } catch (ignore) {
+            finish(false);
+        }
+    }
+
+    function previewPolicy(docId, imageFileId) {
+        var key = previewPolicyKey(docId, imageFileId);
+        if (Object.prototype.hasOwnProperty.call(previewPolicies, key)) {
+            return previewPolicies[key];
+        }
+        if (typeof window.fetch !== 'function') {
+            // Preserve the existing behavior for legacy hosts and smoke tests.
+            return true;
+        }
+        requestPreviewPolicy(docId, imageFileId);
+        return null;
     }
 
     function likelyDocumentPreviewRequested() {
@@ -343,7 +474,21 @@
             }
         });
         url.searchParams.set('officeunit.ecode', '1');
+        var nativePath = pick(params, ['officeunit.native']);
+        if (nativePath) {
+            url.searchParams.set('officeunit.native', nativePath);
+        }
         return url.pathname + url.search;
+    }
+
+    function sameOriginPath(value) {
+        try {
+            var url = new URL(value, window.location.origin);
+            return url.origin === window.location.origin
+                ? url.pathname + url.search : '';
+        } catch (ignore) {
+            return '';
+        }
     }
 
     function extensionOf(value) {
@@ -371,6 +516,13 @@
     }
 
     function responseExtension(item) {
+        if (item && /\/docs\/e9\/onlyoffice\.jsp$/i.test(requestPath(item.path))) {
+            var onlyOfficeExtension = extensionFromParams(queryMap(item.path))
+                || documentExtension();
+            if (onlyOfficeExtension) {
+                return onlyOfficeExtension;
+            }
+        }
         var pathExtension = extensionOf(item && item.path);
         if (pathExtension) {
             return pathExtension;
@@ -396,9 +548,81 @@
         return types[0] && types[0].trim();
     }
 
+    function isPermissionDeniedSource(value) {
+        return /\/noright\.jsp(?:[?#]|$)/i.test(String(value || ''));
+    }
+
+    function documentExtension() {
+        var values = [
+            window.__extname,
+            window.__imagefilename
+        ];
+        var params = currentParams();
+        values.push(
+            pick(params, ['imagefilename', 'imageFileName', 'filename', 'fileName'])
+        );
+        for (var i = 0; i < values.length; i += 1) {
+            var extension = extensionOf(values[i]);
+            if (extension) {
+                return extension;
+            }
+        }
+        return '';
+    }
+
+    function extensionFromParams(params) {
+        var values = [
+            params.filetype,
+            params.imagefilename,
+            params.filename
+        ];
+        for (var i = 0; i < values.length; i += 1) {
+            var value = String(values[i] || '').trim().toLowerCase();
+            if (!value) {
+                continue;
+            }
+            var extension = extensionOf(value);
+            if (!extension && CONVERTIBLE_EXTENSIONS[value]) {
+                extension = value;
+            }
+            if (extension) {
+                return extension;
+            }
+        }
+        return '';
+    }
+
+    function frameDocumentExtension(frame) {
+        if (!frame) {
+            return '';
+        }
+        var extension = extensionFromParams(queryMap(frameSource(frame)));
+        if (extension) {
+            return extension;
+        }
+        try {
+            var nested = frame.contentDocument
+                ? frame.contentDocument.querySelectorAll('iframe') : [];
+            for (var i = 0; i < nested.length; i += 1) {
+                extension = extensionFromParams(queryMap(
+                    nested[i].getAttribute('src') || nested[i].src));
+                if (extension) {
+                    return extension;
+                }
+            }
+        } catch (ignore) {
+            // Cross-origin internal viewers cannot expose their document URL.
+        }
+        return '';
+    }
+
+    function convertibleDocumentExtension(frame) {
+        var extension = documentExtension() || frameDocumentExtension(frame);
+        return CONVERTIBLE_EXTENSIONS[extension] ? extension : '';
+    }
+
     function shouldRewrite(data) {
-        if (!data || typeof data !== 'object' || data.ispic === 1
-                || data.ispic === '1') {
+        if (!data || typeof data !== 'object') {
             return false;
         }
         var item = data.data && data.data[0];
@@ -407,7 +631,7 @@
         }
         var path = String(item.path);
         if (/\/wui\/common\/page\/sysRemind(?:Docpreview)?\.jsp/i.test(path)
-                || /\/notice\/noright\.jsp/i.test(path)) {
+                || isPermissionDeniedSource(path)) {
             return false;
         }
         var extension = responseExtension(item);
@@ -420,10 +644,11 @@
     }
 
     function rewriteApiData(url, params, data) {
-        if (!isDocumentDetailPage() || String(url || '').indexOf(API_PATH) < 0) {
-            return data;
-        }
-        if (!shouldRewrite(data)) {
+        var apiPath = requestPath(String(url || ''));
+        var legacyConvert = apiPath.endsWith(CONVERT_FILE_PATH);
+        if (!isDocumentPreviewPage()
+                || (!legacyConvert && !apiPath.endsWith(GET_ACC_FILE_CONVERT_PATH))
+                || (data && (data.ispic === 1 || data.ispic === '1'))) {
             return data;
         }
         var apiParams = queryMap(url);
@@ -440,16 +665,50 @@
         if (!docId || !imageFileId) {
             return data;
         }
+        var allowed = previewPolicy(docId, imageFileId);
+        if (allowed !== true) {
+            return data;
+        }
+        if (legacyConvert) {
+            var item = data && data.data && data.data[0]
+                && typeof data.data[0] === 'object' ? data.data[0] : {};
+            if (isPermissionDeniedSource(item.path)) {
+                return data;
+            }
+            var extension = documentExtension() || responseExtension(item);
+            if (!CONVERTIBLE_EXTENSIONS[extension]) {
+                return data;
+            }
+            var convertedNativePath = sameOriginPath(item.path);
+            showEarlyDocumentLoading();
+            return {
+                convert: 'client',
+                result: '0',
+                status: '1',
+                fileid: Number(imageFileId),
+                data: [{
+                    path: buildPreviewUrl(docId, imageFileId,
+                        mergeMap({'officeunit.native': convertedNativePath},
+                            apiParams, current)),
+                    oaonesPreview: 'browser-js'
+                }]
+            };
+        }
+        if (!shouldRewrite(data)) {
+            return data;
+        }
         var result = data && typeof data === 'object' ? data : {};
-        var item = result.data && result.data[0] && typeof result.data[0] === 'object'
+        var modernItem = result.data && result.data[0]
+            && typeof result.data[0] === 'object'
             ? result.data[0] : {};
-        item.path = buildPreviewUrl(docId, imageFileId,
-            mergeMap(apiParams, current));
-        item.oaonesPreview = 'browser-js';
+        var nativePath = sameOriginPath(modernItem.path);
+        modernItem.path = buildPreviewUrl(docId, imageFileId,
+            mergeMap({'officeunit.native': nativePath}, apiParams, current));
+        modernItem.oaonesPreview = 'browser-js';
         result.result = 0;
         result.status = 1;
         result.fileid = Number(imageFileId);
-        result.data = [item];
+        result.data = [modernItem];
         showEarlyDocumentLoading();
         return result;
     }
@@ -470,6 +729,41 @@
         } catch (ignore) {
             return false;
         }
+    }
+
+    function isReadOnlyOnlyOfficeFrame(frame) {
+        if (!frame) {
+            return false;
+        }
+        try {
+            if (pick(currentParams(), ['isedit']) === '1') {
+                return false;
+            }
+            var url = new URL(frameSource(frame), window.location.origin);
+            if (!/\/docs\/e9\/onlyoffice\.jsp$/i.test(url.pathname)) {
+                return false;
+            }
+            var params = queryMap(url.search);
+            return pick(params, ['isedit', 'isnew', 'isoffcedocedit']) !== '1'
+                && pick(params, ['imagefileid', 'fileid']) !== '';
+        } catch (ignore) {
+            return false;
+        }
+    }
+
+    function shouldRouteFrame(frame, src) {
+        return isFailureFrame(src)
+            || (isReadOnlyOnlyOfficeFrame(frame)
+                && convertibleDocumentExtension(frame) !== '');
+    }
+
+    function bindFrameCheck(frame) {
+        if (!frame || frame.__oaonesFrameCheckBound
+                || typeof frame.addEventListener !== 'function') {
+            return;
+        }
+        frame.__oaonesFrameCheckBound = true;
+        frame.addEventListener('load', scheduleFrameCheck, false);
     }
 
     function isOfficePreviewFrame(frame) {
@@ -505,7 +799,7 @@
 
     function showEarlyDocumentLoading() {
         pendingDocumentLoading = true;
-        var frame = document.getElementById('mainiframe');
+        var frame = currentPreviewFrame();
         if (!isFrameConnected(frame)) {
             return;
         }
@@ -516,7 +810,18 @@
         if (!frame) {
             return '';
         }
-        return String(frame.getAttribute('src') || frame.src || '');
+        var source = frame.getAttribute('src') || frame.src || '';
+        try {
+            var current = frame.contentWindow
+                && frame.contentWindow.location
+                && frame.contentWindow.location.href;
+            if (current && current !== 'about:blank') {
+                source = current;
+            }
+        } catch (ignore) {
+            // Cross-origin frames keep using their declared src attribute.
+        }
+        return String(source);
     }
 
     function isBlankFrame(frame) {
@@ -595,7 +900,7 @@
         if (!event || event.origin !== window.location.origin) {
             return;
         }
-        var frame = document.getElementById('mainiframe');
+        var frame = currentPreviewFrame();
         if (!frame || event.source !== frame.contentWindow) {
             return;
         }
@@ -608,13 +913,13 @@
     }
 
     function syncFrameLoading() {
-        if (!isDocumentDetailPage()) {
+        if (!isDocumentPreviewPage()) {
             pendingDocumentLoading = false;
             hideFrameLoading(loadingFrame);
             loadingFrame = null;
             return;
         }
-        var frame = document.getElementById('mainiframe');
+        var frame = currentPreviewFrame();
         if (loadingFrame && loadingFrame !== frame) {
             hideFrameLoading(loadingFrame);
         }
@@ -639,11 +944,21 @@
     }
 
     function forceMainFrame() {
-        if (!isDocumentDetailPage()) {
+        if (!isDocumentPreviewPage()) {
             return;
         }
-        var frame = document.getElementById('mainiframe');
-        if (!frame || !isFailureFrame(frame.getAttribute('src') || frame.src)) {
+        var frame = currentPreviewFrame();
+        bindFrameCheck(frame);
+        var source = frameSource(frame);
+        var originalSource = frame
+            && frame.getAttribute('data-oaones-officeunit-original');
+        if (frame && isPermissionDeniedSource(source) && originalSource
+                && frame.__oaonesOfficeUnitOriginalFallback !== true) {
+            frame.__oaonesOfficeUnitOriginalFallback = true;
+            frame.src = originalSource;
+            return;
+        }
+        if (!frame) {
             return;
         }
         var params = currentParams();
@@ -653,12 +968,25 @@
         if (!docId || !imageFileId) {
             return;
         }
+        if (!shouldRouteFrame(frame, source)) {
+            return;
+        }
+        if (previewPolicy(docId, imageFileId) !== true) {
+            return;
+        }
         var key = docId + ':' + imageFileId;
         if (attemptedFrames[key]) {
             return;
         }
         attemptedFrames[key] = true;
-        var target = buildPreviewUrl(docId, imageFileId, params);
+        var nativePath = sameOriginPath(source);
+        var routeParams = nativePath
+            ? mergeMap({'officeunit.native': nativePath}, params)
+            : params;
+        if (nativePath) {
+            frame.setAttribute('data-oaones-officeunit-original', nativePath);
+        }
+        var target = buildPreviewUrl(docId, imageFileId, routeParams);
         frame.setAttribute('data-oaones-officeunit-target', target);
         frame.src = target;
     }
@@ -684,6 +1012,13 @@
         if (!document.body || !window.MutationObserver) {
             return;
         }
+        var params = currentParams();
+        var eagerDocId = pick(params, ['id', 'docid', 'docId']);
+        var eagerImageFileId = pick(params,
+            ['imagefileid', 'imageFileId', 'fileid']);
+        if (eagerDocId && eagerImageFileId) {
+            requestPreviewPolicy(eagerDocId, eagerImageFileId);
+        }
         if (!observer) {
             observer = new MutationObserver(scheduleFrameCheck);
             observer.observe(document.body, {
@@ -696,6 +1031,14 @@
         window.addEventListener('hashchange', scheduleFrameCheck, false);
         window.addEventListener('popstate', scheduleFrameCheck, false);
         window.setTimeout(scheduleFrameCheck, 0);
+    }
+
+    var initialParams = currentParams();
+    var initialDocId = pick(initialParams, ['id', 'docid', 'docId']);
+    var initialImageFileId = pick(initialParams,
+        ['imagefileid', 'imageFileId', 'fileid']);
+    if (initialDocId && initialImageFileId) {
+        requestPreviewPolicy(initialDocId, initialImageFileId);
     }
 
     try {
@@ -727,6 +1070,7 @@
         rewriteApiData: rewriteApiData,
         previewUrl: buildPreviewUrl,
         forceCurrentFrame: forceMainFrame,
-        syncCurrentFrameLoading: syncFrameLoading
+        syncCurrentFrameLoading: syncFrameLoading,
+        setPreviewPolicy: setPreviewPolicy
     };
 })(window, document);
