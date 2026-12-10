@@ -49,7 +49,7 @@ https://www.oaones.com/archives/weaverfilepreview
 ### 4.2 配置oa
 
 ```text
-logjint.properties最后增加内容，不然日志报错：
+WEB-INF/logjint.properties 最后增加内容，不然日志报错（单独存放日志的地方，和ecology原生日志分开）：
 log4j.logger.mylog=INFO,mylog
 log4j.appender.mylog=org.apache.log4j.DailyRollingFileAppender
 log4j.appender.mylog.DatePattern='_'yyyyMMdd'.log'
